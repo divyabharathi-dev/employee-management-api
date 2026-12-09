@@ -10,7 +10,7 @@ using MinimalAPI.Data;
 
 namespace MinimalAPI.Migrations
 {
-    [DbContext(typeof(EmployeeDbContext))]
+    [DbContext(typeof(Data.EmployeeDbContext))]
     [Migration("20261201014901_InitialCreate")]
     partial class InitialCreate
     {

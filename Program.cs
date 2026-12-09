@@ -10,6 +10,7 @@ using System.Text;
 using System.Security.Claims;
 using System.IdentityModel.Tokens.Jwt;
 using Microsoft.OpenApi;
+using MinimalAPI.Repositories;
 
 var builder = WebApplication.CreateBuilder(args); //Creates the web application.
 
@@ -32,17 +33,21 @@ builder.Services.AddSwaggerGen(options =>
 
 });
 
+
+builder.Services.AddScoped<IEmployeeRepository, EmployeeRepository>();
+builder.Services.AddScoped<EmployeeService>(); //Dependency Injection type - one object per HTTP requests.
+
 builder.Services.AddDbContext<EmployeeDbContext>(options => options.UseSqlServer(
     builder.Configuration.GetConnectionString("EmployeeDB"))); //Creating the DB connection and setting the option to use SQL and..
                                                                //getting the configuration from appsettings.
-builder.Services.AddScoped<EmployeeService>(); //Dependency Injection type - one object per HTTP requests.
+
 builder.Services.AddHostedService<EmployeeBackgroundService>(); //Background service is registered using AddHostedService.
 
 //JWT Authentication
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme) //Authentication-who the user is.
     .AddJwtBearer(options => //Token Based authentication. After successful login, the server returns the signed token.
     {
-        options.TokenValidationParameters = new Microsoft.IdentityModel.Tokens.TokenValidationParameters
+        options.TokenValidationParameters = new TokenValidationParameters
         {
             ValidateIssuer = true,
             ValidateAudience = true,
@@ -96,28 +101,28 @@ app.MapPost("/login", (LoginModel login, IConfiguration configuration) =>
 
 app.MapGet("/employee/{id}",async (int id, EmployeeService employee) =>
 {
-    var emp = await employee.GetEmployee(id);
+    var emp = await employee.GetEmployee(id );
     return emp is null ? Results.NotFound("Employee Not found") : Results.Ok(emp);
 }).RequireAuthorization();
 
-app.MapPost("/employee", async (EmployeeModel employee1, EmployeeService employee) =>
+app.MapPost("/employee", async (EmployeeDto employee1, EmployeeService employee) =>
 {
     var emp = await employee.AddEmployee(employee1);
     return Results.Ok(emp);
-});
+}).RequireAuthorization();
 
-app.MapPut("/employee/{id}", async (int id, EmployeeModel employee1, EmployeeService employee) =>
+app.MapPut("/employee/{id}", async (int id, EmployeeDto emp, EmployeeService employee) =>
 {
-    var updateemp = await employee.UpdateEmployee(id, employee1);
+    var updateemp = await employee.UpdateEmployee(id, emp);
     if (updateemp == null)
     {
         return Results.NotFound("Employee Not found");
     }
     return Results.Ok(updateemp);
 
-});
+}).RequireAuthorization();
 
-app.MapDelete("/employee/{id}",async (int id, EmployeeService employee) =>
+app.MapDelete("/employee/{id}", async (int id, EmployeeService employee) =>
 {
     var delemp = await employee.DeleteEmployee(id);
     if (!delemp)
@@ -127,4 +132,15 @@ app.MapDelete("/employee/{id}",async (int id, EmployeeService employee) =>
     return Results.Ok("Deleted Successfully");
 }).RequireAuthorization(policy => policy.RequireRole("Admin"));
 
+app.MapPost("/department", async (CreateDepartmentDto request, EmployeeDbContext context) =>
+{
+    var department = new DepartmentModel
+    {
+        Name = request.Name,
+    };
+    context.department.Add(department);
+    await context.SaveChangesAsync();
+    return Results.Created($"/department/{department.Id}", department);
+
+});
 app.Run();
